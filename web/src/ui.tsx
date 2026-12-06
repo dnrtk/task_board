@@ -116,7 +116,7 @@ export function Toaster() {
       {t && (
         <div key={t.id} className={clsx('toast', t.tone === 'error' && 'toast-error')}>
           <span>{t.text}</span>
-          {t.action && <button className="toast-action" onClick={() => { t.action!.run(); dismissToast() }}>{t.action.label}</button>}
+          {t.actions.map(a => <button key={a.label} className="toast-action" onClick={() => { a.run(); dismissToast() }}>{a.label}</button>)}
         </div>
       )}
     </div>

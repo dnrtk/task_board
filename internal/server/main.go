@@ -25,6 +25,7 @@ type Member struct {
 	Name     string `json:"name"`
 	Color    string `json:"color"`
 	Archived bool   `json:"archived"` // 異動・退職など。過去タスクの担当名は残す
+	TeamsID  string `json:"teamsId"`  // Teams のメンション先(UPN / メールアドレス)。空ならメンションしない
 }
 
 type Project struct {
@@ -423,7 +424,7 @@ func seed() Data {
 	ago := func(n int) time.Time { return now.AddDate(0, 0, -n) }
 	d := Data{
 		Members: []Member{
-			{"m1", "佐藤", "#2563eb", false}, {"m2", "鈴木", "#db2777", false}, {"m3", "高橋", "#059669", false},
+			{ID: "m1", Name: "佐藤", Color: "#2563eb"}, {ID: "m2", Name: "鈴木", Color: "#db2777"}, {ID: "m3", Name: "高橋", Color: "#059669"},
 		},
 		Projects: []Project{
 			{"p1", "LLM基盤", "#7c3aed", false}, {"p2", "社内ポータル", "#ea580c", false},
@@ -537,8 +538,15 @@ func Run() {
 		fatal(err)
 	}
 	registerLLM(mux, ls, s)
+	ns, err := openNotifyStore(filepath.Join(filepath.Dir(*dataPath), "notify.json"))
+	if err != nil {
+		fatal(err)
+	}
+	registerNotify(mux, ns, s)
 	collection[Member]{name: "members", prefix: "m",
 		list: func(d *Data) *[]Member { return &d.Members }, id: func(t *Member) *string { return &t.ID },
+		onCreate: func(d *Data, m *Member) error { return validateMember(m) },
+		onUpdate: func(d *Data, old, m *Member) error { return validateMember(m) },
 		onDelete: func(d *Data, id string) error {
 			for i := range d.Tasks {
 				a := d.Tasks[i].Assignees[:0]

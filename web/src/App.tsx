@@ -1,13 +1,14 @@
 import clsx from 'clsx'
 import { CalendarCheck, ChartGantt, ChevronDown, Columns3, Filter, ListTree, Plus, Search, Settings, User, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { AssignNotify } from './AssignNotify'
 import { Board } from './Board'
 import {
   draftFor, isSprintOver, makeMatcher, md, overdueActiveSprint, resolveSprint, today, useIndex, useMedia, useUIState,
   type Lane, type Level, type View, type Zoom,
 } from './model'
 import { Settings as SettingsSheet } from './Settings'
-import { api, connectSSE, L, refresh, setPrefs, toast, useConn, useData, usePrefs, type Sprint, type Task } from './store'
+import { api, connectSSE, dataStore, L, refresh, refreshNotify, setPrefs, toast, useConn, useData, usePrefs, type Sprint, type Task } from './store'
 import { TaskPanel, type PanelTarget } from './TaskPanel'
 import { Timeline } from './Timeline'
 import { Tree } from './Tree'
@@ -26,8 +27,24 @@ export default function App() {
   const [q, setQ] = useState('')
   const searchRef = useRef<HTMLInputElement>(null)
 
-  useEffect(() => { refresh(); return connectSSE() }, [])
+  useEffect(() => { refresh(); refreshNotify(); return connectSSE() }, [])
   const open = useCallback((id: string) => setPanel({ id }), [])
+
+  // チケットへのリンク(#task=<ID>。Teams の通知などから開く)
+  const loaded = !!data
+  useEffect(() => {
+    if (!loaded) return
+    const fromHash = () => {
+      const id = new URLSearchParams(location.hash.slice(1)).get('task')
+      if (!id) return
+      history.replaceState(null, '', location.pathname + location.search) // 閉じたあとに再度開かないように
+      if (dataStore.get()?.tasks.some(t => t.id === id)) setPanel({ id })
+      else toast('リンク先のタスクが見つかりません(削除された可能性があります)', 'error')
+    }
+    fromHash()
+    window.addEventListener('hashchange', fromHash)
+    return () => window.removeEventListener('hashchange', fromHash)
+  }, [loaded])
   const close = useCallback(() => setPanel(null), [])
   const match = useMemo(() => (x ? makeMatcher(x, q) : null), [x, q])
 
@@ -216,6 +233,7 @@ export default function App() {
       <TaskPanel target={panel} x={x} onClose={close} onOpen={open} onOpenSettings={() => setSettings(true)}
         variant={panel && 'draft' in panel ? 'center' : prefs.openExisting} />
       <SettingsSheet open={settings} onClose={() => setSettings(false)} x={x} />
+      <AssignNotify x={x} />
       <Toaster />
     </div>
   )

@@ -10,7 +10,7 @@ export interface Task {
 }
 export interface CheckItem { id: string; text: string; done: boolean; depth: number }
 export interface Attachment { id: string; name: string; size: number; type: string; uploadedAt: string }
-export interface Member { id: string; name: string; color: string; archived?: boolean }
+export interface Member { id: string; name: string; color: string; archived?: boolean; teamsId?: string }
 export interface Project { id: string; name: string; color: string; archived?: boolean }
 export interface Sprint { id: string; name: string; start: string; end: string; active: boolean }
 export interface Column { id: string; name: string; wip: number; done: boolean; order: number }
@@ -33,7 +33,7 @@ function createStore<T>(initial: T) {
 export const dataStore = createStore<Data | null>(null)
 export const connStore = createStore(false)
 export interface ToastAction { label: string; run: () => void }
-export const toastStore = createStore<{ id: number; text: string; tone: 'info' | 'error'; action?: ToastAction } | null>(null)
+export const toastStore = createStore<{ id: number; text: string; tone: 'info' | 'error'; actions: ToastAction[] } | null>(null)
 export const flashStore = createStore<string>('') // 直近に動いたカード
 
 export const useData = () => useSyncExternalStore(dataStore.sub, dataStore.get)
@@ -42,10 +42,11 @@ export const useToast = () => useSyncExternalStore(toastStore.sub, toastStore.ge
 export const useFlash = () => useSyncExternalStore(flashStore.sub, flashStore.get)
 
 let toastTimer = 0
-export function toast(text: string, tone: 'info' | 'error' = 'info', action?: ToastAction) {
-  toastStore.set({ id: Date.now(), text, tone, action })
+export function toast(text: string, tone: 'info' | 'error' = 'info', action?: ToastAction | ToastAction[]) {
+  const actions = action ? (Array.isArray(action) ? action : [action]) : []
+  toastStore.set({ id: Date.now(), text, tone, actions })
   clearTimeout(toastTimer)
-  toastTimer = window.setTimeout(() => toastStore.set(null), action ? 6000 : 2800)
+  toastTimer = window.setTimeout(() => toastStore.set(null), actions.length ? 6000 : 2800)
 }
 export const dismissToast = () => { clearTimeout(toastTimer); toastStore.set(null) }
 
@@ -150,4 +151,33 @@ export const L: Labels = { ...DEFAULT_LABELS }
 export function applyLabels(l?: Partial<Labels>) {
   Object.assign(L, DEFAULT_LABELS)
   for (const [k, v] of Object.entries(l ?? {})) if (v && k in L) (L as unknown as Record<string, string>)[k] = v
+}
+
+// ---- Teams 通知(チーム共通・サーバー保存。Webhook URL は返ってこない) ----
+export interface NotifyConf { baseUrl: string; hasDefault: boolean; projects: string[] }
+export const notifyStore = createStore<NotifyConf | null>(null)
+export const useNotify = () => useSyncExternalStore(notifyStore.sub, notifyStore.get)
+export async function refreshNotify() {
+  const r = await fetch('/api/notify', { cache: 'no-store' })
+  if (r.ok) notifyStore.set(await r.json())
+}
+/** このプロジェクトのタスクを通知できるか(プロジェクトの投稿先 → チームの既定) */
+export function canNotify(projectId: string) {
+  const c = notifyStore.get()
+  return !!c && (c.hasDefault || (!!projectId && c.projects.includes(projectId)))
+}
+
+/** 担当変更の通知ダイアログ。開くと送る前にコメントを添えられる */
+export interface AssignChange { taskId: string; added: string[]; removed: string[] }
+export const assignNotifyStore = createStore<AssignChange | null>(null)
+export const useAssignNotify = () => useSyncExternalStore(assignNotifyStore.sub, assignNotifyStore.get)
+export function diffAssignees(before: string[], after: string[]) {
+  return { added: after.filter(a => !before.includes(a)), removed: before.filter(b => !after.includes(b)) }
+}
+/** 担当が増えていて投稿先があれば通知ダイアログを開く。開いたら true */
+export function offerAssignNotify(t: { id: string; projectId: string }, before: string[], after: string[]) {
+  const { added, removed } = diffAssignees(before, after)
+  if (!added.length || !canNotify(t.projectId)) return false
+  assignNotifyStore.set({ taskId: t.id, added, removed })
+  return true
 }

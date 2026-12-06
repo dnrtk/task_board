@@ -7,7 +7,7 @@ import { AssistBox, noteSections } from './Assist'
 import { Attachments, namePasted, uploadFiles } from './Attachments'
 import { Checklist } from './Checklist'
 import { MarkdownField } from './Markdown'
-import { api, flash, L, toast, type CheckItem, type SubtaskSugg, type Task, type TaskType } from './store'
+import { api, flash, L, offerAssignNotify, toast, type CheckItem, type SubtaskSugg, type Task, type TaskType } from './store'
 import { Avatar, Segmented, Select, Sheet } from './ui'
 
 type Cascade = 'none' | 'same' | 'all'
@@ -113,6 +113,8 @@ export function TaskPanel({ target, x, onClose, onOpen, variant, onOpenSettings 
         })
       }
       onClose()
+      // 担当が増えたら Teams への通知を確認する(レビュー依頼・引き継ぎ用)
+      if (source) offerAssignNotify({ id: source.id, projectId: body.projectId }, source.assignees, f.assignees)
     } catch { /* toast 済み */ } finally { setSaving(false) }
   }
   const del = async () => {

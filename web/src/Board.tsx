@@ -8,7 +8,7 @@ import { CalendarClock, ChevronRight, Hourglass, Layers, ListChecks, Paperclip, 
 import { checklistProgress } from './Checklist'
 import { memo, useState, type ReactNode } from 'react'
 import { boardCards, daysSince, draftFor, lanesFor, md, today, RECENT_DONE_DAYS, type Index, type UIState } from './model'
-import { api, flash, L, patchTask, toast, useFlash, type Column, type Task } from './store'
+import { api, canNotify, diffAssignees, flash, L, offerAssignNotify, patchTask, toast, useFlash, type Column, type Task } from './store'
 import { AvatarStack, WipMeter } from './ui'
 
 const collision: CollisionDetection = args => {
@@ -21,8 +21,13 @@ const collision: CollisionDetection = args => {
 /** 変更前の値を覚えておき、トーストの「元に戻す」で戻す */
 function patchWithUndo(t: Task, p: Partial<Task>, msg: string) {
   const prev = Object.fromEntries(Object.keys(p).map(k => [k, t[k as keyof Task]])) as Partial<Task>
+  const undo = { label: '元に戻す', run: () => { flash(t.id); patchTask(t.id, prev).catch(() => {}) } }
+  // 担当が増えた(人レーンへのドラッグ)ときは Teams への通知もトーストから選べる
+  const after = p.assignees ?? t.assignees, prj = p.projectId ?? t.projectId
+  const added = diffAssignees(t.assignees, after).added
+  const notify = { label: 'Teams に通知', run: () => { offerAssignNotify({ id: t.id, projectId: prj }, t.assignees, after) } }
   patchTask(t.id, p)
-    .then(() => toast(msg, 'info', { label: '元に戻す', run: () => { flash(t.id); patchTask(t.id, prev).catch(() => {}) } }))
+    .then(() => toast(msg, 'info', added.length && canNotify(prj) ? [notify, undo] : undo))
     .catch(() => {})
 }
 

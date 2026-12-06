@@ -2,8 +2,9 @@ import clsx from 'clsx'
 import { Archive, ArchiveRestore, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { LlmSettings } from './LlmSettings'
+import { NotifySettings } from './NotifySettings'
 import { isSprintOver, md, type Index } from './model'
-import { api, DEFAULT_LABELS, L, refreshLLMs, setPrefs, toast, useLLMs, usePrefs, type Labels, type Sprint } from './store'
+import { api, DEFAULT_LABELS, L, refreshLLMs, refreshNotify, setPrefs, toast, useLLMs, useNotify, usePrefs, type Labels, type Member, type Sprint } from './store'
 import { Accordion, Check, Segmented, Select, Sheet } from './ui'
 
 const palette = ['#2D5BA8', '#C2417A', '#2F7D5B', '#C56A1C', '#6A4FB0', '#1E8299', '#9A7B12', '#5B6470']
@@ -11,10 +12,11 @@ const palette = ['#2D5BA8', '#C2417A', '#2F7D5B', '#C56A1C', '#6A4FB0', '#1E8299
 export function Settings({ open, onClose, x }: { open: boolean; onClose: () => void; x: Index }) {
   const prefs = usePrefs()
   const llms = useLLMs()
+  const notify = useNotify()
   const [showArchivedM, setShowArchivedM] = useState(false)
   const [showArchivedP, setShowArchivedP] = useState(false)
   const [showOver, setShowOver] = useState(false)
-  useEffect(() => { if (open) refreshLLMs() }, [open])
+  useEffect(() => { if (open) { refreshLLMs(); refreshNotify() } }, [open])
 
   const isOpen = (id: string) => !!prefs.settingsOpen[id]
   const toggle = (id: string) => setPrefs({ settingsOpen: { ...prefs.settingsOpen, [id]: !prefs.settingsOpen[id] } })
@@ -58,9 +60,10 @@ export function Settings({ open, onClose, x }: { open: boolean; onClose: () => v
         <Accordion id="members" title="メンバー" open={isOpen('members')} onToggle={toggle}
           summary={`${members.length - nArchM}人${nArchM ? `(アーカイブ ${nArchM})` : ''}`}
           extra={nArchM > 0 && <Check checked={showArchivedM} onChange={setShowArchivedM}>アーカイブ済みも表示</Check>}>
-          <p className="hint">異動・退職した人は「アーカイブ」にしてください。過去のタスクの担当名は残り、選択肢やレーンからは消えます。</p>
+          <p className="hint">異動・退職した人は「アーカイブ」にしてください。過去のタスクの担当名は残り、選択肢やレーンからは消えます。Teams のアドレス(メールアドレス)を入れておくと、担当になったときに Teams でメンションされます。</p>
           <NamedRows kind="members" x={x} items={members.filter(m => showArchivedM || !m.archived)}
-            usage={id => x.d.tasks.filter(t => t.assignees.includes(id)).length} usageLabel="担当" />
+            usage={id => x.d.tasks.filter(t => t.assignees.includes(id)).length} usageLabel="担当"
+            extra={m => <TeamsIdInput m={m as Member} />} />
           <AddRow placeholder="名前を入力して Enter"
             onAdd={name => api('POST', '/api/members', { name, color: palette[members.length % palette.length] })} />
         </Accordion>
@@ -109,14 +112,23 @@ export function Settings({ open, onClose, x }: { open: boolean; onClose: () => v
           summary={llms ? (llms.length ? `${llms.length}件${defLLM ? `(既定: ${defLLM.name})` : ''}` : '未設定') : ''}>
           <LlmSettings />
         </Accordion>
+
+        <Accordion id="notify" title="Teams 通知" open={isOpen('notify')} onToggle={toggle}
+          summary={notify ? (() => {
+            const n = notify.projects.filter(id => x.prj.has(id)).length
+            return notify.hasDefault || n ? [notify.hasDefault && '既定あり', n && `プロジェクト別 ${n}件`].filter(Boolean).join('・') : '未設定'
+          })() : ''}>
+          <NotifySettings x={x} />
+        </Accordion>
       </div>
     </Sheet>
   )
 }
 
-function NamedRows({ kind, items, usage, usageLabel }: {
-  kind: 'members' | 'projects'; x: Index; items: { id: string; name: string; color: string; archived?: boolean }[]
-  usage: (id: string) => number; usageLabel: string
+type Named = { id: string; name: string; color: string; archived?: boolean }
+function NamedRows({ kind, items, usage, usageLabel, extra }: {
+  kind: 'members' | 'projects'; x: Index; items: Named[]
+  usage: (id: string) => number; usageLabel: string; extra?: (item: Named) => React.ReactNode
 }) {
   return (
     <>
@@ -125,6 +137,7 @@ function NamedRows({ kind, items, usage, usageLabel }: {
           <input type="color" className="swatch" defaultValue={m.color} key={m.color} aria-label="色"
             onChange={e => api('PATCH', `/api/${kind}/${m.id}`, { color: e.target.value })} />
           <TextCommit value={m.name} onCommit={v => api('PATCH', `/api/${kind}/${m.id}`, { name: v })} />
+          {extra?.(m)}
           {m.archived && <span className="tag">アーカイブ</span>}
           <button className="btn btn-sm btn-quiet" title={m.archived ? '元に戻す' : 'アーカイブ'}
             onClick={() => api('PATCH', `/api/${kind}/${m.id}`, { archived: !m.archived })}>
@@ -135,6 +148,22 @@ function NamedRows({ kind, items, usage, usageLabel }: {
         </div>
       ))}
     </>
+  )
+}
+
+/** Teams のメンション先(UPN / メールアドレス)。空欄可 */
+function TeamsIdInput({ m }: { m: Member }) {
+  const cur = m.teamsId ?? ''
+  return (
+    <input className="teams-id" type="email" defaultValue={cur} key={cur} placeholder="Teams のアドレス" aria-label={`${m.name} の Teams のアドレス`}
+      title="Teams でメンションするときのアドレス(UPN / メールアドレス)"
+      onBlur={e => {
+        const v = e.target.value.trim()
+        if (v === cur) return
+        if (v && !v.includes('@')) { toast('メールアドレスの形式で入力してください', 'error'); e.target.value = cur; return }
+        api('PATCH', `/api/members/${m.id}`, { teamsId: v }).catch(() => {})
+      }}
+      onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />
   )
 }
 
