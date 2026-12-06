@@ -1,0 +1,23 @@
+# ビルド成果物
+/bin/
+/web/dist/*
+!/web/dist/.gitkeep
+/web/node_modules/
+/web/src/fonts.css
+
+# 実行時に作られるもの(データ・秘密情報を含むので管理しない)
+data/
+data.json
+data.json.tmp
+llm.json
+llm.json.tmp
+backups/
+files/
+logs/
+taskboard.json
+
+# OS / エディタ
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

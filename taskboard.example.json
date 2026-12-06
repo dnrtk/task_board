@@ -1,0 +1,6 @@
+{
+  "addr": ":8080",
+  "data": "data/data.json",
+  "maxUploadMB": 25,
+  "logDir": "logs"
+}
