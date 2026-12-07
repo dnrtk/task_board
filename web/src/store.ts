@@ -112,6 +112,7 @@ export interface Prefs {
   settingsOpen: Record<string, boolean>   // 設定画面のどの欄を開いているか
   sprintNudge: string                     // 締めのお知らせを「あとで」にしたスプリント+日付
   sheetW?: Record<string, number>         // パネルの幅(画面ごと)
+  sheetH?: Record<string, number>         // パネルの高さ(中央表示のみ、画面ごと)
 }
 const prefsDefault: Prefs = { openExisting: 'side', llmId: '', me: '', meAsked: false, settingsOpen: { personal: true }, sprintNudge: '' }
 export const prefsStore = createStore<Prefs>((() => {

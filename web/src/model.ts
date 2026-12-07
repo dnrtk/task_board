@@ -28,6 +28,19 @@ export function useUIState() {
   return [ui, patch] as const
 }
 
+/**
+ * ブラウザに記憶した表示条件のうち、もう存在しないもの(削除されたプロジェクト・メンバー・スプリント・列)を
+ * 既定に戻す差分を返す。選択欄は存在しない値を先頭の「すべて」等で表示するため、直さないと見た目と絞り込みが食い違う。
+ */
+export function staleFilters(ui: UIState, d: Data): Partial<UIState> | null {
+  const fix: Partial<UIState> = {}
+  if (ui.project && !d.projects.some(p => p.id === ui.project)) fix.project = ''
+  if (ui.member && ui.member !== '_none' && !d.members.some(m => m.id === ui.member)) fix.member = ''
+  if (!['active', 'none', 'all'].includes(ui.sprint) && !d.sprints.some(s => s.id === ui.sprint)) fix.sprint = 'active'
+  if (ui.mcol && !d.columns.some(c => c.id === ui.mcol)) fix.mcol = ''
+  return Object.keys(fix).length ? fix : null
+}
+
 export function useMedia(q: string) {
   const [m, setM] = useState(() => matchMedia(q).matches)
   useEffect(() => {

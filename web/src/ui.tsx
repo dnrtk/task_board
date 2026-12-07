@@ -48,15 +48,24 @@ export function AvatarStack({ ms }: { ms: Member[] }) {
   return <span className="avatar-stack">{ms.map(m => <Avatar key={m.id} m={m} />)}</span>
 }
 
-/** デスクトップは右から(または中央に)、スマホは下から出るパネル。端をドラッグして幅を変えられる */
+/** デスクトップは右から(または中央に)、スマホは下から出るパネル。
+ *  端をドラッグして幅を、中央表示では上下の端・四隅で高さも変えられる(ダブルクリックで標準に戻す) */
+type Edge = { x?: 'l' | 'r'; y?: 't' | 'b' }
+const EDGES: Record<string, Edge> = {
+  l: { x: 'l' }, r: { x: 'r' }, t: { y: 't' }, b: { y: 'b' },
+  tl: { x: 'l', y: 't' }, tr: { x: 'r', y: 't' }, bl: { x: 'l', y: 'b' }, br: { x: 'r', y: 'b' },
+}
+const CURSOR = { x: 'ew-resize', y: 'ns-resize', tl: 'nwse-resize', br: 'nwse-resize', tr: 'nesw-resize', bl: 'nesw-resize' } as const
+
 export function Sheet({ open, onClose, title, children, footer, wide, variant = 'side', id }: {
   open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; footer?: ReactNode; wide?: boolean
   variant?: 'side' | 'center'; id?: string
 }) {
   const prefs = usePrefs()
   const key = id ? `${id}:${variant}` : ''
-  const saved = key ? prefs.sheetW?.[key] : undefined
-  const [live, setLive] = useState<number | null>(null) // ドラッグ中の幅
+  const savedW = key ? prefs.sheetW?.[key] : undefined
+  const savedH = key && variant === 'center' ? prefs.sheetH?.[key] : undefined
+  const [live, setLive] = useState<{ w?: number; h?: number } | null>(null) // ドラッグ中の大きさ
   const ref = useRef<HTMLElement>(null)
   useEffect(() => {
     if (!open) return
@@ -66,38 +75,56 @@ export function Sheet({ open, onClose, title, children, footer, wide, variant = 
   }, [open, onClose])
   if (!open) return null
 
-  const clamp = (w: number) => Math.round(Math.max(380, Math.min(w, window.innerWidth - 20)))
-  const startResize = (side: 'l' | 'r') => (e: React.PointerEvent) => {
+  const clampW = (w: number) => Math.round(Math.max(380, Math.min(w, window.innerWidth - 20)))
+  const clampH = (h: number) => Math.round(Math.max(320, Math.min(h, window.innerHeight - 48)))
+  const startResize = (name: string) => (e: React.PointerEvent) => {
     if (!ref.current || e.button !== 0) return
     e.preventDefault()
+    const edge = EDGES[name]
     const el = e.currentTarget as HTMLElement
     el.setPointerCapture(e.pointerId)
-    const x0 = e.clientX, w0 = ref.current.getBoundingClientRect().width
-    const k = variant === 'center' ? 2 : 1 // 中央表示は左右対称に広がる
-    let last = w0
+    const x0 = e.clientX, y0 = e.clientY
+    const r0 = ref.current.getBoundingClientRect()
+    const k = variant === 'center' ? 2 : 1 // 中央表示は上下左右に対称に広がる
+    let w = r0.width, h = r0.height
     document.body.classList.add('is-resizing')
-    const move = (ev: PointerEvent) => { last = clamp(w0 + (side === 'l' ? x0 - ev.clientX : ev.clientX - x0) * k); setLive(last) }
+    document.body.style.setProperty('--resize-cursor', CURSOR[name as keyof typeof CURSOR] ?? (edge.x ? CURSOR.x : CURSOR.y))
+    const move = (ev: PointerEvent) => {
+      if (edge.x) w = clampW(r0.width + (edge.x === 'l' ? x0 - ev.clientX : ev.clientX - x0) * k)
+      if (edge.y) h = clampH(r0.height + (edge.y === 't' ? y0 - ev.clientY : ev.clientY - y0) * k)
+      setLive({ w: edge.x ? w : undefined, h: edge.y ? h : undefined })
+    }
     const up = () => {
       el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up)
       document.body.classList.remove('is-resizing')
+      document.body.style.removeProperty('--resize-cursor')
       setLive(null)
-      if (key) setPrefs({ sheetW: { ...prefs.sheetW, [key]: last } })
+      if (key) setPrefs({
+        ...(edge.x ? { sheetW: { ...prefs.sheetW, [key]: w } } : {}),
+        ...(edge.y ? { sheetH: { ...prefs.sheetH, [key]: h } } : {}),
+      })
     }
     el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up)
   }
-  const reset = () => { if (key) { const n = { ...prefs.sheetW }; delete n[key]; setPrefs({ sheetW: n }) } }
-  const width = live ?? saved
-  const handle = (side: 'l' | 'r') => (
-    <div className={clsx('sheet-resize', `sheet-resize-${side}`)} onPointerDown={startResize(side)} onDoubleClick={reset}
-      title="ドラッグで幅を変更(ダブルクリックで元に戻す)" aria-hidden />
-  )
+  const reset = (name: string) => () => {
+    if (!key) return
+    const edge = EDGES[name], nw = { ...prefs.sheetW }, nh = { ...prefs.sheetH }
+    if (edge.x) delete nw[key]
+    if (edge.y) delete nh[key]
+    setPrefs({ sheetW: nw, sheetH: nh })
+  }
+  const width = live?.w ?? savedW
+  const height = live?.h ?? savedH
+  const names = variant === 'center' ? Object.keys(EDGES) : ['l']
   return (
     <div className={clsx('sheet-root', variant === 'center' && 'sheet-root-center')}>
       <div className="sheet-scrim" onMouseDown={onClose} />
-      <section ref={ref} className={clsx('sheet', wide && 'sheet-wide', variant === 'center' && 'sheet-center', width && 'is-sized')}
-        style={width ? { width } : undefined} role="dialog" aria-modal="true">
-        {handle('l')}
-        {variant === 'center' && handle('r')}
+      <section ref={ref} className={clsx('sheet', wide && 'sheet-wide', variant === 'center' && 'sheet-center', width && 'is-sized', height && 'is-sized-h')}
+        style={{ ...(width ? { width } : {}), ...(height ? { height } : {}) }} role="dialog" aria-modal="true">
+        {names.map(n => (
+          <div key={n} className={clsx('sheet-resize', `sheet-resize-${n}`)} onPointerDown={startResize(n)} onDoubleClick={reset(n)}
+            title={`ドラッグで${n.length === 2 ? '大きさ' : EDGES[n].x ? '幅' : '高さ'}を変更(ダブルクリックで元に戻す)`} aria-hidden />
+        ))}
         <header className="sheet-head">
           <div className="sheet-title">{title}</div>
           <button className="icon-btn" onClick={onClose} aria-label="閉じる"><X size={18} /></button>

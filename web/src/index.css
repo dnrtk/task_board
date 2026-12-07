@@ -786,17 +786,28 @@ input, select, textarea { font: inherit; color: inherit; }
 /* ───────── resizable sheet ───────── */
 .sheet { container: sheet / inline-size; }
 .sheet.is-sized { max-width: calc(100vw - 20px); }
-.sheet-resize { position: absolute; top: 0; bottom: 0; width: 10px; z-index: 5; cursor: ew-resize; touch-action: none; }
+.sheet.is-sized-h { max-height: calc(100dvh - 48px); }
+.sheet-resize { position: absolute; z-index: 5; touch-action: none; }
+.sheet-resize-l, .sheet-resize-r { top: 0; bottom: 0; width: 10px; cursor: ew-resize; }
+.sheet-resize-t, .sheet-resize-b { left: 0; right: 0; height: 10px; cursor: ns-resize; }
 .sheet-resize-l { left: -5px; }
 .sheet-resize-r { right: -5px; }
-.sheet-resize::after {
-  content: ""; position: absolute; top: 50%; left: 4px; width: 3px; height: 40px; margin-top: -20px; border-radius: 2px;
-  background: var(--line-strong); opacity: 0; transition: opacity .15s;
+.sheet-resize-t { top: -5px; }
+.sheet-resize-b { bottom: -5px; }
+.sheet-resize-tl, .sheet-resize-tr, .sheet-resize-bl, .sheet-resize-br { width: 18px; height: 18px; z-index: 6; }
+.sheet-resize-tl { top: -6px; left: -6px; cursor: nwse-resize; }
+.sheet-resize-br { bottom: -6px; right: -6px; cursor: nwse-resize; }
+.sheet-resize-tr { top: -6px; right: -6px; cursor: nesw-resize; }
+.sheet-resize-bl { bottom: -6px; left: -6px; cursor: nesw-resize; }
+.sheet-resize-l::after, .sheet-resize-r::after, .sheet-resize-t::after, .sheet-resize-b::after {
+  content: ""; position: absolute; border-radius: 2px; background: var(--line-strong); opacity: 0; transition: opacity .15s;
 }
+.sheet-resize-l::after, .sheet-resize-r::after { top: 50%; left: 4px; width: 3px; height: 40px; margin-top: -20px; }
+.sheet-resize-t::after, .sheet-resize-b::after { left: 50%; top: 4px; height: 3px; width: 40px; margin-left: -20px; }
 .sheet-resize:hover::after, body.is-resizing .sheet-resize::after { opacity: 1; background: var(--ai); }
-body.is-resizing { cursor: ew-resize; user-select: none; }
+body.is-resizing { cursor: var(--resize-cursor, ew-resize); user-select: none; }
 body.is-resizing .sheet { transition: none; }
-@media (max-width: 760px) { .sheet-resize { display: none; } .sheet.is-sized { width: 100% !important; } }
+@media (max-width: 760px) { .sheet-resize { display: none; } .sheet.is-sized { width: 100% !important; } .sheet.is-sized-h { height: auto !important; max-height: 92dvh; } }
 
 /* ───────── markdown ───────── */
 .mdf { display: grid; gap: 6px; }

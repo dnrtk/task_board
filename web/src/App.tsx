@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AssignNotify } from './AssignNotify'
 import { Board } from './Board'
 import {
-  draftFor, isSprintOver, makeMatcher, md, overdueActiveSprint, resolveSprint, today, useIndex, useMedia, useUIState,
+  draftFor, isSprintOver, makeMatcher, md, overdueActiveSprint, resolveSprint, staleFilters, today, useIndex, useMedia, useUIState,
   type Lane, type Level, type View, type Zoom,
 } from './model'
 import { Settings as SettingsSheet } from './Settings'
@@ -19,7 +19,11 @@ export default function App() {
   const x = useIndex(data)
   const conn = useConn()
   const prefs = usePrefs()
-  const [ui, setUi] = useUIState()
+  const [savedUi, setUi] = useUIState()
+  // 記憶した表示条件が古い(削除されたプロジェクトなど)ときは既定に戻して使う
+  const fix = useMemo(() => (data ? staleFilters(savedUi, data) : null), [savedUi, data])
+  const ui = useMemo(() => (fix ? { ...savedUi, ...fix } : savedUi), [savedUi, fix])
+  useEffect(() => { if (fix) setUi(fix) }, [fix]) // eslint-disable-line react-hooks/exhaustive-deps
   const mobile = useMedia('(max-width: 760px)')
   const [panel, setPanel] = useState<PanelTarget>(null)
   const [settings, setSettings] = useState(false)
