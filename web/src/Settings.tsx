@@ -3,6 +3,7 @@ import { Archive, ArchiveRestore, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { LlmSettings } from './LlmSettings'
 import { NotifySettings } from './NotifySettings'
+import { ReportPromptSettings } from './ReportPromptSettings'
 import { isSprintOver, md, type Index } from './model'
 import { api, DEFAULT_LABELS, L, refreshLLMs, refreshNotify, setPrefs, toast, useLLMs, useNotify, usePrefs, type Labels, type Member, type Sprint } from './store'
 import { Accordion, Check, Segmented, Select, Sheet } from './ui'
@@ -111,6 +112,11 @@ export function Settings({ open, onClose, x }: { open: boolean; onClose: () => v
         <Accordion id="ai" title="AI接続先" open={isOpen('ai')} onToggle={toggle}
           summary={llms ? (llms.length ? `${llms.length}件${defLLM ? `(既定: ${defLLM.name})` : ''}` : '未設定') : ''}>
           <LlmSettings />
+        </Accordion>
+
+        <Accordion id="reportPrompts" title="活動報告のプロンプト" open={isOpen('reportPrompts')} onToggle={toggle}
+          summary={(() => { const l = x.d.reportPrompts ?? []; return l.length ? l.map(p => p.name).slice(0, 3).join('・') + (l.length > 3 ? ` ほか${l.length - 3}件` : '') : 'なし' })()}>
+          <ReportPromptSettings x={x} />
         </Accordion>
 
         <Accordion id="notify" title="Teams 通知" open={isOpen('notify')} onToggle={toggle}

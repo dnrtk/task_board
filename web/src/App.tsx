@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { CalendarCheck, ChartGantt, ChevronDown, Columns3, Filter, ListTree, Plus, Search, Settings, User, X } from 'lucide-react'
+import { CalendarCheck, ChartGantt, ChevronDown, Columns3, FileText, Filter, ListTree, Plus, Search, Settings, User, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AssignNotify } from './AssignNotify'
 import { Board } from './Board'
@@ -7,6 +7,7 @@ import {
   draftFor, isSprintOver, makeMatcher, md, overdueActiveSprint, resolveSprint, staleFilters, today, useIndex, useMedia, useUIState,
   type Lane, type Level, type View, type Zoom,
 } from './model'
+import { ReportSheet } from './Report'
 import { Settings as SettingsSheet } from './Settings'
 import { api, connectSSE, dataStore, L, refresh, refreshNotify, setPrefs, toast, useConn, useData, usePrefs, type Sprint, type Task } from './store'
 import { TaskPanel, type PanelTarget } from './TaskPanel'
@@ -27,6 +28,7 @@ export default function App() {
   const mobile = useMedia('(max-width: 760px)')
   const [panel, setPanel] = useState<PanelTarget>(null)
   const [settings, setSettings] = useState(false)
+  const [report, setReport] = useState(false)
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [q, setQ] = useState('')
   const searchRef = useRef<HTMLInputElement>(null)
@@ -60,7 +62,7 @@ export default function App() {
   // キーボード: / で検索、n で新規
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || panel || settings) return
+      if (e.ctrlKey || e.metaKey || e.altKey || panel || settings || report) return
       const el = e.target as HTMLElement
       if (el.closest('input, textarea, select, [contenteditable="true"]')) return
       if (e.key === '/') { e.preventDefault(); setFiltersOpen(true); setTimeout(() => searchRef.current?.focus(), 0) }
@@ -68,7 +70,7 @@ export default function App() {
     }
     window.addEventListener('keydown', h)
     return () => window.removeEventListener('keydown', h)
-  }, [panel, settings, add])
+  }, [panel, settings, report, add])
 
   if (!x || !data) return <div className="loading">読み込み中…</div>
 
@@ -135,6 +137,9 @@ export default function App() {
             <Filter size={18} />{activeFilters > 0 && <span className="dot-badge">{activeFilters}</span>}
           </button>
         )}
+        {mobile
+          ? <button className="icon-btn icon-btn-lg" onClick={() => setReport(true)} aria-label="活動報告"><FileText size={18} /></button>
+          : <button className="btn btn-sm btn-quiet" onClick={() => setReport(true)} title="期間を指定して活動報告を作成"><FileText size={14} />活動報告</button>}
         <button className="btn btn-primary" onClick={() => add({})} title="新しいタスク(N)"><Plus size={16} />{!mobile && 'タスク'}</button>
         <button className="icon-btn icon-btn-lg" onClick={() => setSettings(true)} aria-label="設定"><Settings size={18} /></button>
       </header>
@@ -237,6 +242,7 @@ export default function App() {
       <TaskPanel target={panel} x={x} onClose={close} onOpen={open} onOpenSettings={() => setSettings(true)}
         variant={panel && 'draft' in panel ? 'center' : prefs.openExisting} />
       <SettingsSheet open={settings} onClose={() => setSettings(false)} x={x} />
+      <ReportSheet open={report} onClose={() => setReport(false)} x={x} onOpenSettings={sec => { setPrefs({ settingsOpen: { ...prefs.settingsOpen, [sec]: true } }); setReport(false); setSettings(true) }} />
       <AssignNotify x={x} />
       <Toaster />
     </div>

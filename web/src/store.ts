@@ -7,7 +7,13 @@ export interface Task {
   points: number; start: string; due: string; order: number
   statusChangedAt: string; createdAt: string; updatedAt: string
   checklist?: CheckItem[]; attachments?: Attachment[]
+  history?: StatusEvent[]
 }
+/** 状態(列)の変更 1 回分。from が空なら作成時。サーバーだけが記録する */
+export interface StatusEvent { at: string; from: string; to: string }
+export type ReportUnit = 'week' | 'month' | 'quarter'
+/** 活動報告のプロンプト(チーム共通)。unit は報告画面で期間の単位に合わせて自動で選ぶのに使う */
+export interface ReportPrompt { id: string; name: string; unit: ReportUnit | ''; prompt: string }
 export interface CheckItem { id: string; text: string; done: boolean; depth: number }
 export interface Attachment { id: string; name: string; size: number; type: string; uploadedAt: string }
 export interface Member { id: string; name: string; color: string; archived?: boolean; teamsId?: string }
@@ -17,6 +23,7 @@ export interface Column { id: string; name: string; wip: number; done: boolean; 
 export interface Data {
   labels?: Partial<Labels>
   version: number; members: Member[]; projects: Project[]; sprints: Sprint[]; columns: Column[]; tasks: Task[]
+  reportPrompts?: ReportPrompt[]
 }
 
 // ---- tiny external store ----
@@ -113,6 +120,10 @@ export interface Prefs {
   sprintNudge: string                     // 締めのお知らせを「あとで」にしたスプリント+日付
   sheetW?: Record<string, number>         // パネルの幅(画面ごと)
   sheetH?: Record<string, number>         // パネルの高さ(中央表示のみ、画面ごと)
+  reportUnit?: ReportUnit | 'custom'      // 活動報告: 期間の単位
+  reportMember?: string                   // 活動報告: 対象('' = 全員、未設定なら自分)
+  reportProject?: string                  // 活動報告: プロジェクト
+  reportPrompt?: Record<string, string>   // 活動報告: 期間の単位ごとに最後に使ったテンプレート
 }
 const prefsDefault: Prefs = { openExisting: 'side', llmId: '', me: '', meAsked: false, settingsOpen: { personal: true }, sprintNudge: '' }
 export const prefsStore = createStore<Prefs>((() => {

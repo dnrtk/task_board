@@ -52,25 +52,36 @@ type Column struct {
 }
 
 type Task struct {
-	ID              string       `json:"id"`
-	ParentID        string       `json:"parentId"`
-	Type            string       `json:"type"` // epic | story | task
-	Title           string       `json:"title"`
-	Note            string       `json:"note"`
-	ProjectID       string       `json:"projectId"`
-	SprintID        string       `json:"sprintId"`
-	Status          string       `json:"status"`
-	Assignees       []string     `json:"assignees"`
-	Points          float64      `json:"points"`
-	Start           string       `json:"start"`
-	Due             string       `json:"due"`
-	Order           float64      `json:"order"`
-	StatusChangedAt time.Time    `json:"statusChangedAt"`
-	CreatedAt       time.Time    `json:"createdAt"`
-	UpdatedAt       time.Time    `json:"updatedAt"`
-	Checklist       []CheckItem  `json:"checklist"`
-	Attachments     []Attachment `json:"attachments"`
+	ID              string        `json:"id"`
+	ParentID        string        `json:"parentId"`
+	Type            string        `json:"type"` // epic | story | task
+	Title           string        `json:"title"`
+	Note            string        `json:"note"`
+	ProjectID       string        `json:"projectId"`
+	SprintID        string        `json:"sprintId"`
+	Status          string        `json:"status"`
+	Assignees       []string      `json:"assignees"`
+	Points          float64       `json:"points"`
+	Start           string        `json:"start"`
+	Due             string        `json:"due"`
+	Order           float64       `json:"order"`
+	StatusChangedAt time.Time     `json:"statusChangedAt"`
+	CreatedAt       time.Time     `json:"createdAt"`
+	UpdatedAt       time.Time     `json:"updatedAt"`
+	Checklist       []CheckItem   `json:"checklist"`
+	Attachments     []Attachment  `json:"attachments"`
+	History         []StatusEvent `json:"history,omitempty"` // 状態(列)の移り変わり。活動報告の集計に使う
 }
+
+// StatusEvent は状態の変更 1 回分。From が空なら作成時。
+type StatusEvent struct {
+	At   time.Time `json:"at"`
+	From string    `json:"from"`
+	To   string    `json:"to"`
+}
+
+// 1 タスクに残す状態履歴の上限(古いものから捨てる)
+const maxHistory = 50
 
 type Data struct {
 	Version  int               `json:"version"`
@@ -81,6 +92,8 @@ type Data struct {
 	Columns  []Column          `json:"columns"`
 	Tasks    []Task            `json:"tasks"`
 	Labels   map[string]string `json:"labels"` // 画面上の用語の置き換え(例 {"epic":"契約"})。空なら既定の表記
+	// 活動報告のプロンプト(チーム共通)。nil(項目なし)のときは初期のテンプレートを入れる
+	ReportPrompts []ReportPrompt `json:"reportPrompts"`
 }
 
 // ---- ストア ----
@@ -104,6 +117,9 @@ func openStore(path string) (*Store, error) {
 	}
 	if err := json.Unmarshal(b, &s.d); err != nil {
 		return nil, fmt.Errorf("%s の読み込みに失敗: %w", path, err)
+	}
+	if s.d.ReportPrompts == nil { // この項目がない古い data.json(空配列なら利用者が消したのでそのまま)
+		s.d.ReportPrompts = defaultReportPrompts()
 	}
 	return s, nil
 }
@@ -376,6 +392,7 @@ func taskCollection() collection[Task] {
 			t.Attachments = []Attachment{} // 添付は専用 API からのみ
 			now := time.Now()
 			t.CreatedAt, t.UpdatedAt, t.StatusChangedAt = now, now, now
+			t.History = []StatusEvent{{At: now, To: t.Status}}
 			if t.Order == 0 {
 				for _, o := range d.Tasks {
 					if o.Order >= t.Order {
@@ -392,8 +409,13 @@ func taskCollection() collection[Task] {
 			t.CreatedAt = old.CreatedAt
 			t.Attachments = old.Attachments // 添付は専用 API からのみ変更
 			t.UpdatedAt = time.Now()
+			t.History = old.History // 履歴はサーバーだけが書く
 			if old.Status != t.Status {
 				t.StatusChangedAt = t.UpdatedAt
+				t.History = append(t.History, StatusEvent{At: t.UpdatedAt, From: old.Status, To: t.Status})
+				if n := len(t.History); n > maxHistory {
+					t.History = append([]StatusEvent(nil), t.History[n-maxHistory:]...)
+				}
 			} else {
 				t.StatusChangedAt = old.StatusChangedAt
 			}
@@ -460,6 +482,7 @@ func seed() Data {
 	add("t10", "t8", "task", "SSO 対応", "p2", "s1", "doing", []string{"m2"}, 0, day(2), 1)
 	add("t11", "t7", "story", "お知らせ欄の検索", "p2", "s2", "backlog", nil, 2, "", 6)
 	add("t12", "", "task", "週次レポートのテンプレ整備", "p2", "s1", "todo", []string{"m1"}, 1, day(3), 2)
+	d.ReportPrompts = defaultReportPrompts()
 	d.NextID = 100
 	return d
 }
@@ -573,6 +596,8 @@ func Run() {
 	}.register(mux, s)
 	registerSprintOps(mux, s)
 	registerLabels(mux, s)
+	reportPromptCollection().register(mux, s)
+	registerReport(mux, ls, s)
 	collection[Sprint]{name: "sprints", prefix: "s",
 		list: func(d *Data) *[]Sprint { return &d.Sprints }, id: func(t *Sprint) *string { return &t.ID },
 		onUpdate: func(d *Data, old, t *Sprint) error {
